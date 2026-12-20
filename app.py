@@ -6,7 +6,10 @@ Run with:  streamlit run app.py
 """
 import inspect
 import io
+import tempfile
 from pathlib import Path
+
+import gdown
 
 import numpy as np
 import pandas as pd
@@ -28,6 +31,7 @@ st.set_page_config(page_title="Retail Analytics Dashboard", page_icon="🛍️",
 # Constants
 # ======================================================================
 DEFAULT_PATH = Path(__file__).parent / "data" / "purchase_data.csv"
+PURCHASE_DRIVE_ID = "1T_253iCs2B-RGtTHCXZXO0zaLAIv59Dr"
 REQUIRED_COLUMNS = ["InvoiceNo", "StockCode", "Description", "Quantity",
                     "InvoiceDate", "UnitPrice", "CustomerID", "Country"]
 NON_PRODUCTS = ["POST", "D", "M", "BANK CHARGES", "DOT", "CRUK",
@@ -274,9 +278,35 @@ def clean_transactions(raw):
     return df.reset_index(drop=True)
 
 
-@st.cache_data(show_spinner="Loading and cleaning the default dataset...")
+@st.cache_data(show_spinner="Downloading and cleaning the default dataset...")
 def load_default():
-    return clean_transactions(_read_csv_bytes(DEFAULT_PATH.read_bytes()))
+    # Use a local copy when available; otherwise download it from Google Drive.
+    if DEFAULT_PATH.exists():
+        purchase_path = DEFAULT_PATH
+    else:
+        purchase_path = Path(tempfile.gettempdir()) / "purchase_data.csv"
+        try:
+            downloaded = gdown.download(
+                id=PURCHASE_DRIVE_ID,
+                output=str(purchase_path),
+                quiet=False,
+            )
+        except Exception as exc:
+            raise ValueError(
+                "Could not download purchase_data.csv from Google Drive. "
+                "Make sure the file is shared as 'Anyone with the link' "
+                "(Viewer), then try again."
+            ) from exc
+
+        if (not downloaded or not purchase_path.exists()
+                or purchase_path.stat().st_size == 0):
+            raise ValueError(
+                "Could not download purchase_data.csv from Google Drive. "
+                "Make sure the file is shared as 'Anyone with the link' "
+                "(Viewer), then try again."
+            )
+
+    return clean_transactions(_read_csv_bytes(purchase_path.read_bytes()))
 
 
 @st.cache_data(show_spinner="Loading and cleaning your file...")
@@ -1202,11 +1232,6 @@ source = st.sidebar.radio("Data source", ["Default dataset", "Upload CSV"],
 
 try:
     if source == "Default dataset":
-        if not DEFAULT_PATH.exists():
-            st.error(f"Default dataset not found at `{DEFAULT_PATH}`. Put "
-                     "purchase_data.csv inside the data/ folder or upload a "
-                     "CSV.")
-            st.stop()
         df = load_default()
         data_key = f"default|{len(df)}"
     else:

@@ -1,7 +1,8 @@
-streamlit>=1.30
-pandas
+streamlit
 numpy
+pandas
 plotly
-scikit-learn
-scipy
 mlxtend
+scipy
+scikit-learn
+gdown
